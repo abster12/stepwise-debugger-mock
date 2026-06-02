@@ -94,6 +94,50 @@ body { font-family: 'SF Mono', 'Fira Code', 'Cascadia Code', monospace; backgrou
 .walkthrough .wt-buttons button { padding:5px 14px; border-radius:6px; cursor:pointer; font-size:12px; border:none; }
 .walkthrough .wt-next { background:#238636; color:#fff; }
 .walkthrough .wt-skip { background:transparent; color:#8b949e; }
+/* Product info overlay */
+.product-overlay { position:fixed; inset:0; background:rgba(0,0,0,0.7); z-index:200; display:none; justify-content:center; align-items:center; }
+.product-overlay.show { display:flex; }
+.product-panel { background:#161b22; border:1px solid #30363d; border-radius:16px; width:90%; max-width:800px; max-height:85vh; overflow-y:auto; padding:32px; font-family:-apple-system,system-ui,sans-serif; box-shadow:0 24px 80px rgba(0,0,0,0.6); }
+.product-panel h1 { font-size:24px; font-weight:700; margin-bottom:4px; color:#e6edf3; }
+.product-panel .tagline { color:#58a6ff; font-size:15px; margin-bottom:24px; }
+.product-panel h2 { font-size:15px; font-weight:600; color:#e6edf3; margin:28px 0 12px; padding-bottom:8px; border-bottom:1px solid #21262d; }
+.product-panel h3 { font-size:13px; font-weight:600; color:#c9d1d9; margin:14px 0 6px; }
+.product-panel p, .product-panel li { color:#8b949e; font-size:13px; line-height:1.7; margin-bottom:8px; }
+.product-panel strong { color:#e6edf3; }
+.product-panel .stat-row { display:flex; gap:24px; margin:20px 0; }
+.product-panel .stat { flex:1; background:#0d1117; border:1px solid #21262d; border-radius:10px; padding:16px; text-align:center; }
+.product-panel .stat-num { font-size:28px; font-weight:700; color:#58a6ff; }
+.product-panel .stat-label { font-size:11px; color:#8b949e; margin-top:4px; }
+.product-panel .metaphor-table { width:100%; border-collapse:collapse; margin:12px 0; font-size:12px; }
+.product-panel .metaphor-table th { text-align:left; padding:6px 12px; color:#8b949e; font-weight:600; border-bottom:1px solid #21262d; font-size:11px; text-transform:uppercase; letter-spacing:0.5px; }
+.product-panel .metaphor-table td { padding:6px 12px; border-bottom:1px solid #0d1117; }
+.product-panel .metaphor-table tr:hover td { background:rgba(88,166,255,0.04); }
+.product-panel .metaphor-table td:first-child { color:#c9d1d9; font-weight:500; white-space:nowrap; }
+.product-panel .metaphor-table td:nth-child(2) { color:#58a6ff; }
+.product-panel .metaphor-table td:nth-child(3) { color:#8b949e; }
+.product-panel .feature-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:12px 0; }
+.product-panel .feature-item { background:#0d1117; border:1px solid #21262d; border-radius:8px; padding:12px; }
+.product-panel .feature-item .feat-icon { font-size:16px; margin-bottom:4px; }
+.product-panel .feature-item .feat-name { font-size:13px; font-weight:600; color:#e6edf3; }
+.product-panel .feature-item .feat-desc { font-size:11px; color:#8b949e; margin-top:4px; }
+.product-panel .price-row { display:flex; gap:12px; margin:12px 0; }
+.product-panel .price-card { flex:1; background:#0d1117; border:1px solid #21262d; border-radius:10px; padding:16px; text-align:center; }
+.product-panel .price-card.featured { border-color:#58a6ff; }
+.product-panel .price-name { font-size:13px; font-weight:600; color:#e6edf3; }
+.product-panel .price-amount { font-size:22px; font-weight:700; color:#58a6ff; margin:8px 0; }
+.product-panel .price-period { font-size:11px; color:#8b949e; }
+.product-panel .price-features { list-style:none; margin-top:8px; }
+.product-panel .price-features li { font-size:11px; color:#8b949e; padding:2px 0; }
+.product-panel .product-close { position:absolute; top:16px; right:20px; background:none; border:none; color:#8b949e; font-size:20px; cursor:pointer; }
+.product-panel .product-close:hover { color:#e6edf3; }
+.about-btn { cursor:pointer; color:#58a6ff; font-size:13px; margin-left:auto; padding:2px 10px; border:1px solid #30363d; border-radius:6px; background:transparent; }
+.about-btn:hover { background:#1c2333; }
+@media (max-width:700px) {
+  .product-panel { padding:20px; }
+  .product-panel .feature-grid { grid-template-columns:1fr; }
+  .product-panel .price-row { flex-direction:column; }
+  .product-panel .stat-row { flex-direction:column; gap:10px; }
+}
 </style>
 </head>
 <body>
@@ -106,6 +150,67 @@ body { font-family: 'SF Mono', 'Fira Code', 'Cascadia Code', monospace; backgrou
   <span class="file-tab" onclick="switchFile('weights.py')">weights.py</span>
   <span class="file-tab" onclick="switchFile('user.py')">user.py</span>
   <span class="mode-badge">EXPLORE MODE</span>
+  <button class="about-btn" onclick="toggleProductInfo()">ℹ️ About Stepwise</button>
+</div>
+
+<!-- Product info overlay -->
+<div class="product-overlay" id="productOverlay" onclick="if(event.target===this)toggleProductInfo()">
+  <div class="product-panel" style="position:relative">
+    <button class="product-close" onclick="toggleProductInfo()">✕</button>
+    <h1>🐛 Stepwise</h1>
+    <p class="tagline">A debugger for your codebase, powered by AI — pause, step, and ask "why?" on any piece of code.</p>
+
+    <div class="stat-row">
+      <div class="stat"><div class="stat-num">58%</div><div class="stat-label">of dev time spent understanding code</div></div>
+      <div class="stat"><div class="stat-num">3–6</div><div class="stat-label">months to onboard to new codebases</div></div>
+      <div class="stat"><div class="stat-num">0</div><div class="stat-label">AI tools using the debugger metaphor</div></div>
+    </div>
+
+    <h2>The Problem</h2>
+    <p>Developers spend <strong>58% of their time understanding code</strong>, not writing it. Yet every AI coding tool optimizes for <strong>generation</strong> — autocomplete, boilerplate, "build me a feature." When you face an unfamiliar codebase, you still grep, "Find References," and mentally reconstruct how things connect. <strong>AI chat doesn't help you explore — it only answers questions you already know to ask.</strong></p>
+
+    <h2>The Insight</h2>
+    <p>Every developer already knows how to use a <strong>debugger</strong>: breakpoints, stepping, call stacks, variable inspection, watch expressions. It's a universally understood mental model for "I need to understand what's happening." <strong>No AI tool has adopted this metaphor for codebase exploration.</strong> Stepwise maps debugger concepts to static code understanding:</p>
+
+    <table class="metaphor-table">
+      <tr><th>Debugger</th><th>Stepwise</th><th>What it does</th></tr>
+      <tr><td>Breakpoint</td><td>📍 Pin</td><td>Pause on any function/line; AI loads full context</td></tr>
+      <tr><td>Step Into</td><td>▸ Step Into</td><td>Drill into implementation, see callers/tests</td></tr>
+      <tr><td>Step Over</td><td>▸▸ Step Over</td><td>AI summarizes the body, skip known territory</td></tr>
+      <tr><td>Step Out</td><td>◂◂ Step Out</td><td>Zoom back to caller — "how did I get here?"</td></tr>
+      <tr><td>Call Stack</td><td>📞 Code Trail</td><td>Breadcrumb path from entry point to current code</td></tr>
+      <tr><td>Variables</td><td>🔍 Context Inspector</td><td>Type, callers, callees, git blame, test coverage</td></tr>
+      <tr><td>Watch</td><td>🔎 Live Queries</td><td>Define patterns; track every occurrence</td></tr>
+      <tr><td>Reverse Exec</td><td>⏪ Time Travel</td><td>Replay git history; AI narrates what changed</td></tr>
+      <tr><td>Console</td><td>💬 Ask Anything</td><td>Natural language queries in full context</td></tr>
+    </table>
+
+    <h2>Three Modes</h2>
+    <div class="feature-grid">
+      <div class="feature-item"><div class="feat-icon">🔍</div><div class="feat-name">Explore Mode</div><div class="feat-desc">Navigate unfamiliar code. Point at anything, ask "what does this do?" Build understanding incrementally.</div></div>
+      <div class="feature-item"><div class="feat-icon">🎨</div><div class="feat-name">Design Mode</div><div class="feat-desc">Plan new features. Step through where it fits, what patterns to follow, what will break. AI validates against codebase patterns.</div></div>
+      <div class="feature-item"><div class="feat-icon">👁️</div><div class="feat-name">Review Mode</div><div class="feat-desc">Understand PRs in full context. Step through diffs with AI calling out implications and missing tests.</div></div>
+      <div class="feature-item"><div class="feat-icon">🧠</div><div class="feat-name">AI-Powered</div><div class="feat-desc">Graph-aware context assembly — not just embeddings, but structural proximity in the call/dependency graph.</div></div>
+    </div>
+
+    <h2>Why Now?</h2>
+    <p>13 AI coding tools analyzed (Cursor, Copilot, Cody, Codeium, Tabnine, Greptile, Replit, Bolt, CodeQL, Continue.dev, v0, Bloop, Windsurf) — <strong>none use the debugger metaphor.</strong> Replit has both AI chat AND a real debugger, but they're walled off from each other. The "pause and ask why" interaction simply doesn't exist anywhere.</p>
+
+    <h2>Pricing</h2>
+    <div class="price-row">
+      <div class="price-card"><div class="price-name">Free</div><div class="price-amount">$0</div><div class="price-period">forever</div><ul class="price-features"><li>Public repos</li><li>50 AI queries/day</li><li>5 pins</li><li>Basic exploration</li></ul></div>
+      <div class="price-card featured"><div class="price-name">Pro</div><div class="price-amount">$15</div><div class="price-period">/month</div><ul class="price-features"><li>Unlimited AI</li><li>Private repos</li><li>All features</li><li>Design & Review modes</li></ul></div>
+      <div class="price-card"><div class="price-name">Team</div><div class="price-amount">$25</div><div class="price-period">/seat/month</div><ul class="price-features"><li>Shared Code Trails</li><li>Team annotations</li><li>Admin dashboard</li><li>Priority support</li></ul></div>
+    </div>
+
+    <h2>Roadmap</h2>
+    <p><strong>Phase 0 (MVP):</strong> Codebase indexing (AST, call graphs), Pin/Step/Trail/Inspector, VS Code extension, Python/TS/JS — <em>4 weeks</em></p>
+    <p><strong>Phase 1:</strong> Inline AI annotations, Time Travel, Live Queries, multi-file trails, Go/Rust/Java — <em>4 weeks</em></p>
+    <p><strong>Phase 2:</strong> Design Mode, "what would break?" analysis, architecture overview, test coverage overlay — <em>4 weeks</em></p>
+    <p><strong>Phase 3:</strong> Shared Code Trails, PR Review Mode, team annotations, CI integration — <em>4 weeks</em></p>
+
+    <p style="margin-top:24px;color:#484f58;font-size:11px;text-align:center;">Full PRD, competitive analysis, and market research at <a href="https://github.com/abster12/stepwise-debugger-mock/tree/main/docs" style="color:#58a6ff;" target="_blank">github.com/abster12/stepwise-debugger-mock/docs</a></p>
+  </div>
 </div>
 
 <!-- Main layout -->
@@ -766,6 +871,10 @@ function advanceWalkthrough() {
 
 function closeWalkthrough() {
   document.getElementById('walkthrough').style.display = 'none';
+}
+
+function toggleProductInfo() {
+  document.getElementById('productOverlay').classList.toggle('show');
 }
 
 // === INIT ===
