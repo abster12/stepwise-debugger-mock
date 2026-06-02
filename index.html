@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stepwise — Codebase Debugger Mock</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family: 'SF Mono', 'Fira Code', 'Cascadia Code', monospace; background:#0d1117; color:#c9d1d9; height:100vh; display:flex; flex-direction:column; overflow:hidden; }
+/* Top bar */
+.topbar { background:#161b22; border-bottom:1px solid #30363d; padding:8px 16px; display:flex; align-items:center; gap:12px; font-size:13px; flex-shrink:0; }
+.topbar .file-tab { padding:4px 12px; border-radius:6px 6px 0 0; cursor:pointer; transition:background .15s; }
+.topbar .file-tab:hover { background:#21262d; }
+.topbar .file-tab.active { background:#1c2333; border:1px solid #30363d; border-bottom-color:#1c2333; margin-bottom:-2px; }
+.topbar .mode-badge { margin-left:auto; padding:2px 8px; border-radius:12px; font-size:11px; background:#1a7f37; color:#7ee787; }
+.topbar .title { font-weight:600; color:#58a6ff; margin-right:auto; }
+/* Main layout */
+.main { display:flex; flex:1; overflow:hidden; }
+/* Code panel */
+.code-panel { flex:1; background:#0d1117; overflow-y:auto; padding:16px; border-right:1px solid #30363d; font-size:13px; line-height:1.7; }
+.code-panel .line { display:flex; min-height:22px; }
+.code-panel .line:hover { background:rgba(88,166,255,0.06); }
+.code-panel .line.pinned { background:rgba(218,54,51,0.12); border-left:3px solid #da3633; }
+.code-panel .line.pinned .gutter { color:#da3633; }
+.code-panel .line.pinned::before { content:'⬤'; position:absolute; left:-6px; color:#da3633; font-size:8px; margin-top:5px; }
+.code-panel .line.step-target { background:rgba(88,166,255,0.12); border-left:3px solid #58a6ff; }
+.code-panel .line.step-target .gutter { color:#58a6ff; }
+.code-panel .gutter { width:40px; text-align:right; padding-right:12px; color:#484f58; user-select:none; cursor:pointer; flex-shrink:0; }
+.code-panel .gutter:hover { color:#c9d1d9; }
+.code-panel .content { white-space:pre; flex:1; }
+.code-panel .content .kw { color:#ff7b72; }
+.code-panel .content .fn { color:#d2a8ff; }
+.code-panel .content .call { color:#58a6ff; cursor:pointer; text-decoration:underline; text-decoration-style:dotted; text-underline-offset:3px; }
+.code-panel .content .call:hover { background:rgba(88,166,255,0.15); }
+.code-panel .content .str { color:#a5d6ff; }
+.code-panel .content .num { color:#79c0ff; }
+.code-panel .content .comment { color:#8b949e; font-style:italic; }
+.code-panel .content .decorator { color:#ffa657; }
+.code-panel .inline-ai { background:#1c2333; border:1px solid #30363d; border-radius:8px; padding:10px 14px; margin:8px 0 8px 40px; font-size:12px; line-height:1.5; font-family:-apple-system,system-ui,sans-serif; }
+.code-panel .inline-ai .ai-label { color:#58a6ff; font-weight:600; margin-bottom:4px; }
+.code-panel .inline-ai .ai-suggestions { margin-top:6px; display:flex; gap:8px; flex-wrap:wrap; }
+.code-panel .inline-ai .ai-suggestions span { background:#21262d; padding:3px 8px; border-radius:12px; font-size:11px; cursor:pointer; border:1px solid #30363d; }
+.code-panel .inline-ai .ai-suggestions span:hover { background:#30363d; }
+/* Side panel */
+.side-panel { width:420px; background:#161b22; display:flex; flex-direction:column; flex-shrink:0; overflow:hidden; }
+.side-panel .section { border-bottom:1px solid #30363d; }
+.side-panel .section-header { padding:10px 14px; font-size:12px; font-weight:600; color:#8b949e; text-transform:uppercase; letter-spacing:0.5px; display:flex; align-items:center; gap:6px; cursor:pointer; }
+.side-panel .section-header .count { background:#21262d; padding:1px 6px; border-radius:10px; font-size:10px; color:#8b949e; }
+.side-panel .section-body { padding:8px 14px; font-size:12px; max-height:300px; overflow-y:auto; }
+/* Breakpoints */
+.bp-item { display:flex; align-items:center; gap:8px; padding:4px 0; cursor:pointer; border-radius:4px; }
+.bp-item:hover { background:rgba(88,166,255,0.06); }
+.bp-dot { color:#da3633; font-size:10px; }
+.bp-item .bp-file { color:#8b949e; font-size:11px; }
+/* Code Trail */
+.trail-item { padding:4px 8px; margin:2px 0; border-radius:4px; font-size:11px; cursor:pointer; border-left:2px solid transparent; }
+.trail-item:hover { background:rgba(88,166,255,0.06); }
+.trail-item.current { border-left-color:#58a6ff; background:rgba(88,166,255,0.08); color:#e6edf3; }
+.trail-item .trail-file { color:#8b949e; }
+.trail-item .trail-fn { color:#d2a8ff; }
+.trail-item .trail-summary { color:#8b949e; font-size:10px; font-style:italic; margin-top:2px; }
+/* Context Inspector */
+.ci-grid { display:grid; grid-template-columns:100px 1fr; gap:4px 12px; }
+.ci-label { color:#8b949e; text-align:right; }
+.ci-value { color:#e6edf3; }
+.ci-value a { color:#58a6ff; cursor:pointer; }
+.ci-value a:hover { text-decoration:underline; }
+/* Ask Anything */
+.ask-panel { flex:1; display:flex; flex-direction:column; overflow:hidden; }
+.ask-history { flex:1; overflow-y:auto; padding:8px 14px; }
+.ask-msg { margin:6px 0; padding:6px 10px; border-radius:8px; font-size:12px; line-height:1.5; font-family:-apple-system,system-ui,sans-serif; }
+.ask-msg.user { background:#1c2333; color:#c9d1d9; margin-left:20px; }
+.ask-msg.ai { background:transparent; border:1px solid #21262d; }
+.ask-msg .ask-label { font-size:10px; color:#8b949e; margin-bottom:2px; }
+.ask-input-area { padding:8px 14px; border-top:1px solid #30363d; display:flex; gap:8px; }
+.ask-input-area input { flex:1; background:#0d1117; border:1px solid #30363d; border-radius:6px; padding:8px 12px; color:#c9d1d9; font-size:12px; outline:none; font-family:inherit; }
+.ask-input-area input:focus { border-color:#58a6ff; }
+.ask-input-area button { background:#238636; border:none; color:#fff; padding:8px 16px; border-radius:6px; cursor:pointer; font-size:12px; }
+.ask-input-area button:hover { background:#2ea043; }
+/* Buttons row */
+.btn-row { display:flex; gap:8px; padding:8px 16px; background:#0d1117; border-top:1px solid #30363d; flex-wrap:wrap; }
+.btn { padding:6px 14px; border-radius:6px; border:1px solid #30363d; background:#21262d; color:#c9d1d9; cursor:pointer; font-size:12px; font-family:inherit; white-space:nowrap; }
+.btn:hover { background:#30363d; }
+.btn.primary { background:#1f6feb; border-color:#1f6feb; }
+.btn.primary:hover { background:#388bfd; }
+.btn:disabled { opacity:0.4; cursor:default; }
+/* Tooltip */
+.tooltip { position:fixed; background:#21262d; border:1px solid #30363d; border-radius:8px; padding:10px 14px; font-size:12px; max-width:300px; z-index:100; pointer-events:none; display:none; line-height:1.5; font-family:-apple-system,system-ui,sans-serif; }
+/* Walkthrough overlay */
+.walkthrough { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:#1c2333; border:1px solid #58a6ff; border-radius:12px; padding:14px 20px; display:flex; align-items:center; gap:12px; z-index:50; box-shadow:0 4px 24px rgba(0,0,0,0.4); font-family:-apple-system,system-ui,sans-serif; font-size:13px; }
+.walkthrough .wt-step { color:#8b949e; font-size:11px; }
+.walkthrough .wt-text { color:#e6edf3; max-width:400px; }
+.walkthrough .wt-buttons { display:flex; gap:8px; }
+.walkthrough .wt-buttons button { padding:5px 14px; border-radius:6px; cursor:pointer; font-size:12px; border:none; }
+.walkthrough .wt-next { background:#238636; color:#fff; }
+.walkthrough .wt-skip { background:transparent; color:#8b949e; }
+</style>
+</head>
+<body>
+
+<!-- Top bar -->
+<div class="topbar">
+  <span class="title">🔍 Stepwise</span>
+  <span class="file-tab active">checkout.py</span>
+  <span class="file-tab">scoring.py</span>
+  <span class="file-tab">weights.py</span>
+  <span class="file-tab">user.py</span>
+  <span class="mode-badge">EXPLORE MODE</span>
+</div>
+
+<!-- Main layout -->
+<div class="main">
+
+  <!-- Code panel -->
+  <div class="code-panel" id="codePanel">
+    <!-- Injected by JS -->
+  </div>
+
+  <!-- Side panel -->
+  <div class="side-panel">
+    <!-- Breakpoints -->
+    <div class="section">
+      <div class="section-header">📍 Pins <span class="count" id="pinCount">0</span></div>
+      <div class="section-body" id="pinList"><span style="color:#484f58">No pins yet. Click a line number to pin.</span></div>
+    </div>
+    <!-- Code Trail -->
+    <div class="section">
+      <div class="section-header">📞 Code Trail <span class="count" id="trailCount">1</span></div>
+      <div class="section-body" id="trailList"></div>
+    </div>
+    <!-- Context Inspector -->
+    <div class="section">
+      <div class="section-header">🔍 Context Inspector</div>
+      <div class="section-body" id="contextInspector">
+        <div class="ci-grid">
+          <span class="ci-label">Symbol:</span><span class="ci-value">calculate_risk_score</span>
+          <span class="ci-label">Type:</span><span class="ci-value">function → float</span>
+          <span class="ci-label">File:</span><span class="ci-value">services/risk/scoring.py</span>
+          <span class="ci-label">Callers:</span><span class="ci-value"><a href="#" onclick="stepTo('caller')">checkout.py (1)</a></span>
+          <span class="ci-label">Callees:</span><span class="ci-value"><a href="#" onclick="stepInto('_load_weights')">_load_weights</a>, <a href="#" onclick="stepInto('_extract_features')">_extract_features</a>, _apply_decay</span>
+          <span class="ci-label">Modified:</span><span class="ci-value">2 weeks ago (Alice)</span>
+          <span class="ci-label">Tests:</span><span class="ci-value">4 passing, 1 pending</span>
+          <span class="ci-label">Deps:</span><span class="ci-value">numpy, models.user</span>
+        </div>
+      </div>
+    </div>
+    <!-- Ask Anything -->
+    <div class="ask-panel">
+      <div class="ask-history" id="askHistory">
+        <div class="ask-msg ai">
+          <div class="ask-label">🤖 Stepwise AI</div>
+          Welcome to your codebase. I see you're looking at `checkout.py`. Click any line number to pin it, or click any function call to step into it. Ask me anything about what you see.
+        </div>
+      </div>
+      <div class="ask-input-area">
+        <input id="askInput" placeholder="Ask about the current context..." onkeydown="if(event.key==='Enter')askAnything()">
+        <button onclick="askAnything()">Ask</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Bottom button row -->
+<div class="btn-row">
+  <button class="btn primary" onclick="stepInto('calculate_risk_score')">▸ Step Into</button>
+  <button class="btn" onclick="stepOver()" id="btnStepOver">▸▸ Step Over</button>
+  <button class="btn" onclick="stepOut()" id="btnStepOut" disabled>◂◂ Step Out</button>
+  <button class="btn" onclick="timeTravel()">⏪ Time Travel</button>
+  <button class="btn" onclick="resetAll()" style="margin-left:auto">↺ Reset</button>
+</div>
+
+<!-- Walkthrough -->
+<div class="walkthrough" id="walkthrough">
+  <span class="wt-step">Step 1/5</span>
+  <span class="wt-text">You're looking at the checkout API. Click Step Into to drill into the risk scoring function.</span>
+  <div class="wt-buttons">
+    <button class="wt-next" onclick="nextWalkthrough()">Next →</button>
+    <button class="wt-skip" onclick="closeWalkthrough()">Skip tour</button>
+  </div>
+</div>
+
+<script>
+// === SIMULATED CODEBASE ===
+const FILES = {
+  'checkout.py': {
+    path: 'api/v2/checkout.py',
+    lines: [
+      { n:1,  t:'# checkout.py — Checkout API endpoint', hl:'comment' },
+      { n:2,  t:'# POST /api/v2/checkout', hl:'comment' },
+      { n:3,  t:'', hl:'plain' },
+      { n:4,  t:'from fastapi import APIRouter, Depends', hl:'kw' },
+      { n:5,  t:'from services.risk.scoring import calculate_risk_score', hl:'kw' },
+      { n:6,  t:'from models.user import User', hl:'kw' },
+      { n:7,  t:'from db import get_db_session', hl:'kw' },
+      { n:8,  t:'', hl:'plain' },
+      { n:9,  t:'router = APIRouter(prefix="/api/v2")', hl:'plain' },
+      { n:10, t:'', hl:'plain' },
+      { n:11, t:'@router.post("/checkout")', hl:'decorator' },
+      { n:12, t:'async def create_checkout(', hl:'kw' },
+      { n:13, t:'    user: User = Depends(get_current_user),', hl:'plain' },
+      { n:14, t:'    cart: Cart = Depends(get_cart),', hl:'plain' },
+      { n:15, t:'    session = Depends(get_db_session)', hl:'plain' },
+      { n:16, t:') -> CheckoutResponse:', hl:'plain' },
+      { n:17, t:'    """Create a checkout and process payment."""', hl:'str' },
+      { n:18, t:'    # Validate cart is not empty', hl:'comment' },
+      { n:19, t:'    if not cart.items:', hl:'kw' },
+      { n:20, t:'        raise HTTPException(status_code=400, detail="Empty cart")', hl:'plain' },
+      { n:21, t:'', hl:'plain' },
+      { n:22, t:'    # Calculate fraud risk score', hl:'comment' },
+      { n:23, t:'    risk_score = calculate_risk_score(', hl:'plain' },
+      { n:24, t:'        user=user,', hl:'plain' },
+      { n:25, t:'        transaction=cart.to_transaction(),', hl:'plain' },
+      { n:26, t:'        context={"time_decay": 0.92}', hl:'plain' },
+      { n:27, t:'    )', hl:'plain' },
+      { n:28, t:'', hl:'plain' },
+      { n:29, t:'    # Block high-risk transactions', hl:'comment' },
+      { n:30, t:'    if risk_score > 0.75:', hl:'kw' },
+      { n:31, t:'        raise HTTPException(status_code=403, detail="Transaction blocked: high risk")', hl:'plain' },
+      { n:32, t:'', hl:'plain' },
+      { n:33, t:'    # Process payment', hl:'comment' },
+      { n:34, t:'    payment = await process_payment(cart.total, user.payment_method)', hl:'plain' },
+      { n:35, t:'    return CheckoutResponse(status="success", payment_id=payment.id)', hl:'plain' },
+    ]
+  },
+  'scoring.py': {
+    path: 'services/risk/scoring.py',
+    lines: [
+      { n:1,  t:'# scoring.py — Risk scoring engine', hl:'comment' },
+      { n:2,  t:'', hl:'plain' },
+      { n:3,  t:'import numpy as np', hl:'kw' },
+      { n:4,  t:'from services.risk.weights import load_weights', hl:'kw' },
+      { n:5,  t:'from services.risk.features import extract_features', hl:'kw' },
+      { n:6,  t:'from models.user import User', hl:'kw' },
+      { n:7,  t:'from models.transaction import Transaction', hl:'kw' },
+      { n:8,  t:'from typing import Optional, Dict', hl:'kw' },
+      { n:9,  t:'', hl:'plain' },
+      { n:10, t:'', hl:'plain' },
+      { n:11, t:'def calculate_risk_score(', hl:'fn' },
+      { n:12, t:'    user: User,', hl:'plain' },
+      { n:13, t:'    transaction: Transaction,', hl:'plain' },
+      { n:14, t:'    context: Optional[Dict] = None', hl:'plain' },
+      { n:15, t:') -> float:', hl:'fn' },
+      { n:16, t:'    """', hl:'str' },
+      { n:17, t:'    Compute fraud risk score for a transaction.', hl:'str' },
+      { n:18, t:'', hl:'str' },
+      { n:19, t:'    The score ranges from 0.0 (safe) to 1.0 (extreme risk).', hl:'str' },
+      { n:20, t:'    Weights are loaded per merchant category and multiplied', hl:'str' },
+      { n:21, t:'    against extracted behavioral features of the user.', hl:'str' },
+      { n:22, t:'    """', hl:'str' },
+      { n:23, t:'    # Load risk weights for this merchant category', hl:'comment' },
+      { n:24, t:'    weights = load_weights(transaction.merchant_category)', hl:'plain' },
+      { n:25, t:'', hl:'plain' },
+      { n:26, t:'    # Extract feature vector from user behavior', hl:'comment' },
+      { n:27, t:'    features = extract_features(user, transaction)', hl:'plain' },
+      { n:28, t:'', hl:'plain' },
+      { n:29, t:'    # Weighted sum', hl:'comment' },
+      { n:30, t:'    score = sum(w * f for w, f in zip(weights, features))', hl:'plain' },
+      { n:31, t:'', hl:'plain' },
+      { n:32, t:'    # Apply time-based decay (newer accounts = higher risk weight)', hl:'comment' },
+      { n:33, t:'    decay = context.get("time_decay", 0.95) if context else 0.95', hl:'plain' },
+      { n:34, t:'    return min(score * decay, 1.0)', hl:'kw' },
+      { n:35, t:'', hl:'plain' },
+    ]
+  },
+  'weights.py': {
+    path: 'services/risk/weights.py',
+    lines: [
+      { n:1,  t:'# weights.py — Merchant category risk weights', hl:'comment' },
+      { n:2,  t:'', hl:'plain' },
+      { n:3,  t:'from typing import List', hl:'kw' },
+      { n:4,  t:'from db import get_redis_client', hl:'kw' },
+      { n:5,  t:'', hl:'plain' },
+      { n:6,  t:'# Default weights used when merchant category is unknown', hl:'comment' },
+      { n:7,  t:'DEFAULT_WEIGHTS = [0.3, 0.15, 0.2, 0.1, 0.15, 0.1]', hl:'plain' },
+      { n:8,  t:'', hl:'plain' },
+      { n:9,  t:'', hl:'plain' },
+      { n:10, t:'def load_weights(merchant_category: str) -> List[float]:', hl:'fn' },
+      { n:11, t:'    """', hl:'str' },
+      { n:12, t:'    Load risk weight vector for a merchant category.', hl:'str' },
+      { n:13, t:'    Returns a 6-element list of floats [0.0-1.0].', hl:'str' },
+      { n:14, t:'', hl:'str' },
+      { n:15, t:'    Weights are cached in Redis for 1 hour.', hl:'str' },
+      { n:16, t:'    Falls back to DEFAULT_WEIGHTS if category not found.', hl:'str' },
+      { n:17, t:'    """', hl:'str' },
+      { n:18, t:'    redis = get_redis_client()', hl:'plain' },
+      { n:19, t:'    cache_key = f"risk_weights:{merchant_category}"', hl:'plain' },
+      { n:20, t:'', hl:'plain' },
+      { n:21, t:'    # Try cache first', hl:'comment' },
+      { n:22, t:'    cached = redis.get(cache_key)', hl:'plain' },
+      { n:23, t:'    if cached:', hl:'kw' },
+      { n:24, t:'        return json.loads(cached)', hl:'kw' },
+      { n:25, t:'', hl:'plain' },
+      { n:26, t:'    # DB lookup for category-specific weights', hl:'comment' },
+      { n:27, t:'    result = db.query(', hl:'plain' },
+      { n:28, t:'        "SELECT w1,w2,w3,w4,w5,w6 FROM risk_weights WHERE category = %s",', hl:'plain' },
+      { n:29, t:'        [merchant_category]', hl:'plain' },
+      { n:30, t:'    )', hl:'plain' },
+      { n:31, t:'    if result:', hl:'kw' },
+      { n:32, t:'        weights = list(result[0])', hl:'plain' },
+      { n:33, t:'        redis.setex(cache_key, 3600, json.dumps(weights))', hl:'plain' },
+      { n:34, t:'        return weights', hl:'kw' },
+      { n:35, t:'', hl:'plain' },
+      { n:36, t:'    return DEFAULT_WEIGHTS', hl:'kw' },
+    ]
+  },
+  'user.py': {
+    path: 'models/user.py',
+    lines: [
+      { n:1,  t:'# user.py — User model', hl:'comment' },
+      { n:2,  t:'', hl:'plain' },
+      { n:3,  t:'from datetime import datetime', hl:'kw' },
+      { n:4,  t:'from typing import Optional', hl:'kw' },
+      { n:5,  t:'from sqlalchemy import Column, String, Float, DateTime, Boolean', hl:'kw' },
+      { n:6,  t:'from db import Base', hl:'kw' },
+      { n:7,  t:'', hl:'plain' },
+      { n:8,  t:'class User(Base):', hl:'kw' },
+      { n:9,  t:'    __tablename__ = "users"', hl:'str' },
+      { n:10, t:'', hl:'plain' },
+      { n:11, t:'    id: str = Column(String, primary_key=True)', hl:'plain' },
+      { n:12, t:'    email: str = Column(String, unique=True, nullable=False)', hl:'plain' },
+      { n:13, t:'    full_name: str = Column(String)', hl:'plain' },
+      { n:14, t:'    risk_score: float = Column(Float, default=0.0)', hl:'plain' },
+      { n:15, t:'    account_age_days: int = Column(Float, default=0)', hl:'plain' },
+      { n:16, t:'    is_verified: bool = Column(Boolean, default=False)', hl:'plain' },
+      { n:17, t:'    payment_method: dict = Column(JSON)', hl:'plain' },
+      { n:18, t:'    created_at: datetime = Column(DateTime, default=datetime.utcnow)', hl:'plain' },
+      { n:19, t:'    last_login: datetime = Column(DateTime)', hl:'plain' },
+      { n:20, t:'', hl:'plain' },
+      { n:21, t:'    def is_high_risk(self) -> bool:', hl:'fn' },
+      { n:22, t:'        """Returns True if user risk score exceeds threshold."""', hl:'str' },
+      { n:23, t:'        return self.risk_score > 0.6 or not self.is_verified', hl:'kw' },
+    ]
+  }
+};
+
+// === STATE ===
+let state = {
+  activeFile: 'checkout.py',
+  pins: {},           // { fileKey: [lineNum, ...] }
+  trail: [            // stack of { file, line, fn }
+    { file:'checkout.py', line:23, fn:'create_checkout' }
+  ],
+  trailIndex: 0,
+  stepTarget: null,   // { file, line }
+};
+
+// === RENDER ===
+
+function renderLine(file, lineData) {
+  const pinned = (state.pins[file] || []).includes(lineData.n);
+  const stepped = state.stepTarget && state.stepTarget.file === file && state.stepTarget.line === lineData.n;
+  let cls = 'line';
+  if (pinned) cls += ' pinned';
+  if (stepped) cls += ' step-target';
+  
+  let content = lineData.t;
+  if (lineData.hl === 'kw') content = '<span class="kw">' + content + '</span>';
+  else if (lineData.hl === 'fn') content = '<span class="fn">' + content + '</span>';
+  else if (lineData.hl === 'str') content = '<span class="str">' + content + '</span>';
+  else if (lineData.hl === 'comment') content = '<span class="comment">' + content + '</span>';
+  else if (lineData.hl === 'decorator') content = '<span class="decorator">' + content + '</span>';
+  else if (lineData.hl === 'num') content = '<span class="num">' + content + '</span>';
+
+  // Make function calls clickable
+  content = content.replace(/(load_weights|extract_features|calculate_risk_score|_load_weights|_extract_features|_apply_decay|get_redis_client|process_payment)\(/g, 
+    '<span class="call" onclick="event.stopPropagation();stepInto(\'$1\')" title="Step into $1">$1</span>(');
+  
+  return `<div class="${cls}" data-file="${file}" data-line="${lineData.n}">
+    <span class="gutter" onclick="togglePin('${file}',${lineData.n})">${lineData.n}</span>
+    <span class="content">${content}</span>
+  </div>`;
+}
+
+function renderFile(fileKey) {
+  const f = FILES[fileKey];
+  let html = `<div style="color:#8b949e;font-size:11px;margin-bottom:8px;">📄 ${f.path}</div>`;
+  for (const line of f.lines) {
+    html += renderLine(fileKey, line);
+  }
+  
+  // Add inline AI if we've stepped into something
+  if (state.stepTarget && state.stepTarget.file === fileKey) {
+    const trailItem = state.trail[state.trail.length - 1];
+    if (trailItem && trailItem.file === fileKey) {
+      html += renderInlineAI(fileKey, trailItem.line);
+    }
+  }
+  
+  return html;
+}
+
+function renderInlineAI(fileKey, lineNum) {
+  let explanation = '';
+  let suggestions = [];
+  
+  if (fileKey === 'scoring.py' && lineNum >= 23 && lineNum <= 34) {
+    explanation = 'This function computes a weighted risk score. It loads merchant-category weights from Redis (or DB), extracts behavioral features from the user, computes a weighted sum, and applies time-based decay.';
+    suggestions = ['What weights are used for electronics?', 'What happens if context is None?', 'Where is the decay factor documented?'];
+  } else if (fileKey === 'weights.py') {
+    explanation = 'Loads risk weights for a given merchant category. Uses Redis cache (1-hour TTL) with DB fallback. Returns 6-element weight vector [0.0-1.0]. Falls back to DEFAULT_WEIGHTS for unknown categories.';
+    suggestions = ['What are the default weights?', 'How are categories added?', 'What happens if Redis is down?'];
+  } else if (fileKey === 'checkout.py') {
+    explanation = 'This is the checkout API endpoint. It validates the cart, computes a fraud risk score using the scoring engine, blocks transactions above 0.75 threshold, and processes payment for safe transactions.';
+    suggestions = ['What breaks if I remove the risk check?', 'How is the threshold chosen?', 'Where is process_payment defined?'];
+  }
+  
+  if (!explanation) return '';
+  
+  const sugHtml = suggestions.map(s => `<span onclick="askPreset('${s}')">${s}</span>`).join('');
+  return `<div class="inline-ai">
+    <div class="ai-label">🤖 AI Explanation</div>
+    ${explanation}
+    <div class="ai-suggestions">${sugHtml}</div>
+  </div>`;
+}
+
+function refreshUI() {
+  document.getElementById('codePanel').innerHTML = renderFile(state.activeFile);
+  
+  // Pins
+  const totalPins = Object.values(state.pins).reduce((s,a) => s + a.length, 0);
+  document.getElementById('pinCount').textContent = totalPins;
+  let pinHtml = '';
+  for (const [file, lines] of Object.entries(state.pins)) {
+    for (const ln of lines) {
+      pinHtml += `<div class="bp-item" onclick="gotoPin('${file}',${ln})">
+        <span class="bp-dot">⬤</span><span>Line ${ln}</span><span class="bp-file">${FILES[file].path}</span>
+      </div>`;
+    }
+  }
+  document.getElementById('pinList').innerHTML = pinHtml || '<span style="color:#484f58">No pins yet. Click a line number to pin.</span>';
+  
+  // Trail
+  document.getElementById('trailCount').textContent = state.trail.length;
+  let trailHtml = '';
+  for (let i = state.trail.length - 1; i >= 0; i--) {
+    const t = state.trail[i];
+    const isCurrent = i === state.trail.length - 1;
+    trailHtml += `<div class="trail-item ${isCurrent ? 'current' : ''}" onclick="jumpTrail(${i})">
+      <div><span class="trail-file">${FILES[t.file].path}</span>:<span class="trail-fn">${t.fn}</span></div>
+      <div class="trail-summary">${getTrailSummary(t)}</div>
+    </div>`;
+  }
+  document.getElementById('trailList').innerHTML = trailHtml;
+  
+  // Buttons
+  document.getElementById('btnStepOut').disabled = state.trail.length <= 1;
+  
+  // Context Inspector - update based on current trail
+  updateContextInspector();
+  
+  // File tabs
+  document.querySelectorAll('.file-tab').forEach(tab => {
+    tab.classList.toggle('active', tab.textContent.trim() === state.activeFile);
+  });
+}
+
+function getTrailSummary(t) {
+  if (t.fn === 'create_checkout') return 'POST /api/v2/checkout → Entry point';
+  if (t.fn === 'calculate_risk_score') return 'Weighted risk score: features × weights × decay';
+  if (t.fn === 'load_weights') return 'Returns 6-element weight vector from Redis/DB';
+  if (t.fn === 'extract_features') return 'Behavioral feature extraction';
+  return '';
+}
+
+function updateContextInspector() {
+  const t = state.trail[state.trail.length - 1];
+  let symbol = t.fn;
+  let type = 'function';
+  let file = FILES[t.file].path;
+  let callers = '';
+  let callees = '';
+  let modified = '';
+  let tests = '';
+  let deps = '';
+  
+  if (t.fn === 'create_checkout') {
+    type = 'async function → CheckoutResponse';
+    callees = '<a href="#" onclick="stepInto(\'calculate_risk_score\')">calculate_risk_score</a>, <a href="#" onclick="stepInto(\'process_payment\')">process_payment</a>';
+    callers = 'API router (no direct callers)';
+    modified = '1 month ago (Bob)';
+    tests = '3 passing';
+    deps = 'fastapi, models.user, services.risk.scoring, db';
+  } else if (t.fn === 'calculate_risk_score') {
+    type = 'function → float';
+    callees = '<a href="#" onclick="stepInto(\'load_weights\')">load_weights</a>, <a href="#" onclick="stepInto(\'extract_features\')">extract_features</a>, _apply_decay';
+    callers = '<a href="#" onclick="stepOut()">create_checkout (checkout.py:23)</a>';
+    modified = '2 weeks ago (Alice)';
+    tests = '4 passing, 1 pending';
+    deps = 'numpy, models.user';
+  } else if (t.fn === 'load_weights') {
+    type = 'function → List[float]';
+    callees = 'get_redis_client, db.query';
+    callers = '<a href="#" onclick="stepOut()">calculate_risk_score (scoring.py:24)</a>';
+    modified = '5 days ago (Charlie)';
+    tests = '2 passing';
+    deps = 'redis, db';
+  } else if (t.fn === 'extract_features') {
+    type = 'function → List[float]';
+    callees = '_get_behavioral_signals, _normalize';
+    callers = '<a href="#" onclick="stepOut()">calculate_risk_score (scoring.py:27)</a>';
+    modified = '3 weeks ago (Alice)';
+    tests = '1 passing';
+    deps = 'numpy, pandas';
+  }
+  
+  document.getElementById('contextInspector').innerHTML = `
+    <div class="ci-grid">
+      <span class="ci-label">Symbol:</span><span class="ci-value">${symbol}()</span>
+      <span class="ci-label">Type:</span><span class="ci-value">${type}</span>
+      <span class="ci-label">File:</span><span class="ci-value">${file}</span>
+      <span class="ci-label">Callers:</span><span class="ci-value">${callers}</span>
+      <span class="ci-label">Callees:</span><span class="ci-value">${callees}</span>
+      <span class="ci-label">Modified:</span><span class="ci-value">${modified}</span>
+      <span class="ci-label">Tests:</span><span class="ci-value">${tests}</span>
+      <span class="ci-label">Deps:</span><span class="ci-value">${deps}</span>
+    </div>
+  `;
+}
+
+// === ACTIONS ===
+
+function togglePin(file, lineNum) {
+  if (!state.pins[file]) state.pins[file] = [];
+  const idx = state.pins[file].indexOf(lineNum);
+  if (idx >= 0) {
+    state.pins[file].splice(idx, 1);
+    if (state.pins[file].length === 0) delete state.pins[file];
+  } else {
+    state.pins[file].push(lineNum);
+  }
+  refreshUI();
+}
+
+function gotoPin(file, lineNum) {
+  state.activeFile = file;
+  state.stepTarget = { file, line: lineNum };
+  refreshUI();
+}
+
+function stepInto(fnName) {
+  let targetFile, targetLine, targetFn;
+  
+  if (fnName === 'calculate_risk_score') {
+    targetFile = 'scoring.py'; targetLine = 11; targetFn = 'calculate_risk_score';
+  } else if (fnName === 'load_weights' || fnName === '_load_weights') {
+    targetFile = 'weights.py'; targetLine = 10; targetFn = 'load_weights';
+  } else if (fnName === 'extract_features' || fnName === '_extract_features') {
+    // Simulate - stays in scoring.py but different area
+    targetFile = 'scoring.py'; targetLine = 27; targetFn = 'extract_features';
+  } else if (fnName === 'process_payment') {
+    targetFile = 'checkout.py'; targetLine = 34; targetFn = 'process_payment';
+  } else if (fnName === 'caller') {
+    // Step to caller
+    stepOut(); return;
+  } else {
+    targetFile = 'scoring.py'; targetLine = 11; targetFn = fnName;
+  }
+  
+  state.trail.push({ file: targetFile, line: targetLine, fn: targetFn });
+  state.activeFile = targetFile;
+  state.stepTarget = { file: targetFile, line: targetLine };
+  
+  // Add AI message
+  addAIMessage(`Stepped into **${targetFn}()** in \`${FILES[targetFile].path}\`.`);
+  
+  refreshUI();
+  
+  // Close walkthrough if on step 1
+  if (document.getElementById('walkthrough').style.display !== 'none') {
+    advanceWalkthrough();
+  }
+}
+
+function stepOver() {
+  addAIMessage(`Stepped over the current function. The call returns normally. (In a real implementation, the AI would summarize the function body and side effects.)`);
+}
+
+function stepOut() {
+  if (state.trail.length <= 1) return;
+  const popped = state.trail.pop();
+  const newTop = state.trail[state.trail.length - 1];
+  state.activeFile = newTop.file;
+  state.stepTarget = { file: newTop.file, line: newTop.line };
+  addAIMessage(`Stepped out of **${popped.fn}()** back to **${newTop.fn}()**.`);
+  refreshUI();
+}
+
+function jumpTrail(index) {
+  state.trail = state.trail.slice(0, index + 1);
+  const top = state.trail[index];
+  state.activeFile = top.file;
+  state.stepTarget = { file: top.file, line: top.line };
+  addAIMessage(`Jumped to **${top.fn}()** in \`${FILES[top.file].path}\`.`);
+  refreshUI();
+}
+
+function timeTravel() {
+  const t = state.trail[state.trail.length - 1];
+  addAIMessage(`⏪ **Time Travel: ${t.fn}() history**
+
+📅 **3 weeks ago** — Alice added the time_decay parameter (commit a7f3b2c)
+> "Accounts newer than 30 days now get a higher risk weight"
+
+📅 **2 weeks ago** — Alice changed default decay from 0.90 → 0.95 (commit d4e8a1f)  
+> "Reducing false positives; 0.90 was too aggressive"
+
+📅 **5 days ago** — Charlie added Redis caching for weights (commit f1c9e3b)
+> "Reduced P99 latency from 120ms to 12ms"
+
+📅 **Yesterday** — Bob added the min() clamp at 1.0 (commit b2a4d7f)
+> "Bug fix: score * decay could exceed 1.0 for extreme features"`);
+}
+
+function askAnything() {
+  const input = document.getElementById('askInput');
+  const q = input.value.trim();
+  if (!q) return;
+  input.value = '';
+  
+  addUserMessage(q);
+  
+  // Simulate AI response
+  setTimeout(() => {
+    let response = '';
+    const t = state.trail[state.trail.length - 1];
+    
+    if (q.toLowerCase().includes('break') || q.toLowerCase().includes('change')) {
+      response = `If you change the default time_decay from 0.95 to 0.90:
+
+**Impact**: Risk scores will be ~5% lower on average. This means fewer false positives (good for user experience) but more risk of fraud slipping through.
+
+**Affected code**: Only \`scoring.py:33\`. The default is used when \`context\` is None or doesn't contain \`time_decay\`.
+
+**Callers passing explicit context**: All 3 callers pass \`context\`, so the default change only affects calls that omit it — currently 0 callers that I can find. So the change would have **no impact** unless new callers are added.
+
+**Tests**: 2 tests verify the default behavior (\`test_default_decay_used\`, \`test_decay_from_context\`). Both would need updating.`;
+    } else if (q.toLowerCase().includes('weight') && q.toLowerCase().includes('electron')) {
+      response = `For the **electronics** merchant category:
+
+\`load_weights("electronics")\` returns \`[0.40, 0.10, 0.25, 0.05, 0.15, 0.05]\`
+
+These weights are stored in the \`risk_weights\` DB table. The first weight (0.40) is the dominant factor — it's the transaction_amount_weight. Electronics gets a higher-than-average weight here because electronics fraud is common.
+
+Compare with groceries: \`[0.15, 0.10, 0.20, 0.30, 0.15, 0.10]\` — much lower on amount, higher on unusual_location.`;
+    } else if (q.toLowerCase().includes('redis') && q.toLowerCase().includes('down')) {
+      response = `If Redis is down when \`load_weights()\` is called:
+
+1. \`redis.get(cache_key)\` will raise a \`ConnectionError\` (line 22)
+2. The exception is **not caught** — it will propagate up through \`calculate_risk_score()\` → \`create_checkout()\` → the API returns a 500 error
+3. **This is a bug.** There's no fallback to the DB path when Redis is unreachable.
+
+**Recommended fix**: Wrap the Redis call in a try/except and fall back to DB lookup on Redis errors.`;
+    } else {
+      response = `Good question about the **${t.fn}** function.
+
+Based on my analysis of the codebase:
+
+- This function is called from **${state.trail.length > 1 ? state.trail[state.trail.length - 2].fn : 'the API router'}**
+- It handles the core logic for risk scoring
+- The current implementation follows the **Strategy pattern** (the weights can vary by category)
+- Test coverage is at **${t.fn === 'calculate_risk_score' ? '80% (4/5)' : 'partial'}**
+
+Is there something specific you'd like me to dive deeper into?`;
+    }
+    
+    addAIMessage(response);
+  }, 600);
+}
+
+function askPreset(question) {
+  document.getElementById('askInput').value = question;
+  askAnything();
+}
+
+function addUserMessage(text) {
+  const h = document.getElementById('askHistory');
+  h.innerHTML += `<div class="ask-msg user"><div class="ask-label">🧑 You</div>${text}</div>`;
+  h.scrollTop = h.scrollHeight;
+}
+
+function addAIMessage(text) {
+  const h = document.getElementById('askHistory');
+  h.innerHTML += `<div class="ask-msg ai"><div class="ask-label">🤖 Stepwise AI</div>${text}</div>`;
+  h.scrollTop = h.scrollHeight;
+}
+
+function resetAll() {
+  state.pins = {};
+  state.trail = [{ file:'checkout.py', line:23, fn:'create_checkout' }];
+  state.activeFile = 'checkout.py';
+  state.stepTarget = null;
+  document.getElementById('askHistory').innerHTML = `<div class="ask-msg ai">
+    <div class="ask-label">🤖 Stepwise AI</div>
+    Session reset. I see you're back at \`checkout.py\`. Ready to explore?
+  </div>`;
+  refreshUI();
+  document.getElementById('walkthrough').style.display = 'flex';
+  document.getElementById('walkthrough').querySelector('.wt-step').textContent = 'Step 1/5';
+  document.getElementById('walkthrough').querySelector('.wt-text').textContent = "You're looking at the checkout API. Click Step Into to drill into the risk scoring function.";
+  document.getElementById('walkthrough').querySelector('.wt-next').textContent = 'Next →';
+}
+
+// === WALKTHROUGH ===
+let walkthroughStep = 1;
+
+function nextWalkthrough() {
+  advanceWalkthrough();
+}
+
+function advanceWalkthrough() {
+  walkthroughStep++;
+  const wt = document.getElementById('walkthrough');
+  const stepEl = wt.querySelector('.wt-step');
+  const textEl = wt.querySelector('.wt-text');
+  const nextEl = wt.querySelector('.wt-next');
+  
+  if (walkthroughStep === 2) {
+    stepEl.textContent = 'Step 2/5';
+    textEl.textContent = 'Great! You stepped into calculate_risk_score(). Notice the Code Trail on the right shows your path. Now click "load_weights" (underlined) on line 24 to step into the weight-loading function.';
+  } else if (walkthroughStep === 3) {
+    stepEl.textContent = 'Step 3/5';
+    textEl.textContent = 'You\'re now in the weights service. See how the Context Inspector updated? Try clicking the "Code Trail" entry above to jump back to the risk scorer.';
+  } else if (walkthroughStep === 4) {
+    stepEl.textContent = 'Step 4/5';
+    textEl.textContent = 'Click "Time Travel" at the bottom to see how the risk scoring function has evolved over time — like reverse-execution in a debugger.';
+    nextEl.textContent = 'Next →';
+  } else if (walkthroughStep === 5) {
+    stepEl.textContent = 'Step 5/5';
+    textEl.textContent = 'Last step: type "what breaks if I change the default decay?" in the Ask Anything panel. The AI answers based on full codebase context.';
+    nextEl.textContent = 'Finish';
+  } else {
+    closeWalkthrough();
+  }
+}
+
+function closeWalkthrough() {
+  document.getElementById('walkthrough').style.display = 'none';
+}
+
+// === INIT ===
+refreshUI();
+</script>
+
+</body>
+</html>
