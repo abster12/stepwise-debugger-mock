@@ -101,10 +101,10 @@ body { font-family: 'SF Mono', 'Fira Code', 'Cascadia Code', monospace; backgrou
 <!-- Top bar -->
 <div class="topbar">
   <span class="title">🔍 Stepwise</span>
-  <span class="file-tab active">checkout.py</span>
-  <span class="file-tab">scoring.py</span>
-  <span class="file-tab">weights.py</span>
-  <span class="file-tab">user.py</span>
+  <span class="file-tab active" onclick="switchFile('checkout.py')">checkout.py</span>
+  <span class="file-tab" onclick="switchFile('scoring.py')">scoring.py</span>
+  <span class="file-tab" onclick="switchFile('weights.py')">weights.py</span>
+  <span class="file-tab" onclick="switchFile('user.py')">user.py</span>
   <span class="mode-badge">EXPLORE MODE</span>
 </div>
 
@@ -378,12 +378,10 @@ function renderFile(fileKey) {
     html += renderLine(fileKey, line);
   }
   
-  // Add inline AI if we've stepped into something
-  if (state.stepTarget && state.stepTarget.file === fileKey) {
-    const trailItem = state.trail[state.trail.length - 1];
-    if (trailItem && trailItem.file === fileKey) {
-      html += renderInlineAI(fileKey, trailItem.line);
-    }
+  // Add inline AI if we've stepped into something OR if this is the active trail file
+  const currentTrail = state.trail[state.trail.length - 1];
+  if (currentTrail && currentTrail.file === fileKey) {
+    html += renderInlineAI(fileKey, currentTrail.line);
   }
   
   return html;
@@ -402,6 +400,9 @@ function renderInlineAI(fileKey, lineNum) {
   } else if (fileKey === 'checkout.py') {
     explanation = 'This is the checkout API endpoint. It validates the cart, computes a fraud risk score using the scoring engine, blocks transactions above 0.75 threshold, and processes payment for safe transactions.';
     suggestions = ['What breaks if I remove the risk check?', 'How is the threshold chosen?', 'Where is process_payment defined?'];
+  } else if (fileKey === 'user.py') {
+    explanation = 'The User model with SQLAlchemy ORM mapping. Tracks risk_score, account_age_days, and verification status. The is_high_risk() method gates access based on risk score threshold (0.6) and verification.';
+    suggestions = ['What is the risk_score default?', 'How is account_age_days calculated?', 'Where is is_verified set?'];
   }
   
   if (!explanation) return '';
@@ -460,6 +461,7 @@ function getTrailSummary(t) {
   if (t.fn === 'calculate_risk_score') return 'Weighted risk score: features × weights × decay';
   if (t.fn === 'load_weights') return 'Returns 6-element weight vector from Redis/DB';
   if (t.fn === 'extract_features') return 'Behavioral feature extraction';
+  if (t.fn === 'is_high_risk') return 'Checks user risk against threshold (0.6)';
   return '';
 }
 
@@ -502,6 +504,13 @@ function updateContextInspector() {
     modified = '3 weeks ago (Alice)';
     tests = '1 passing';
     deps = 'numpy, pandas';
+  } else if (t.fn === 'is_high_risk') {
+    type = 'method → bool';
+    callees = '— (leaf method)';
+    callers = 'API middleware (auth check), user.py:_update_risk_profile';
+    modified = '6 months ago (Alice)';
+    tests = '1 passing';
+    deps = 'sqlalchemy';
   }
   
   document.getElementById('contextInspector').innerHTML = `
@@ -538,6 +547,17 @@ function gotoPin(file, lineNum) {
   refreshUI();
 }
 
+function switchFile(fileName) {
+  state.activeFile = fileName;
+  // When switching files manually, set trail to root of that file
+  const rootFns = { 'checkout.py': 'create_checkout', 'scoring.py': 'calculate_risk_score', 'weights.py': 'load_weights', 'user.py': 'is_high_risk' };
+  const rootLines = { 'checkout.py': 12, 'scoring.py': 11, 'weights.py': 10, 'user.py': 21 };
+  state.trail = [{ file: fileName, line: rootLines[fileName], fn: rootFns[fileName] }];
+  state.stepTarget = { file: fileName, line: rootLines[fileName] };
+  addAIMessage(`Switched to **${FILES[fileName].path}**.`);
+  refreshUI();
+}
+
 function stepInto(fnName) {
   let targetFile, targetLine, targetFn;
   
@@ -546,15 +566,25 @@ function stepInto(fnName) {
   } else if (fnName === 'load_weights' || fnName === '_load_weights') {
     targetFile = 'weights.py'; targetLine = 10; targetFn = 'load_weights';
   } else if (fnName === 'extract_features' || fnName === '_extract_features') {
-    // Simulate - stays in scoring.py but different area
     targetFile = 'scoring.py'; targetLine = 27; targetFn = 'extract_features';
   } else if (fnName === 'process_payment') {
-    targetFile = 'checkout.py'; targetLine = 34; targetFn = 'process_payment';
+    // External function — defined in services/payment/processor.py (not in our mock)
+    addAIMessage(`**process_payment()** is defined in \`services/payment/processor.py\` (external module — not loaded in this mock). It calls Stripe API to charge the payment method.`);
+    return;
+  } else if (fnName === 'get_redis_client') {
+    // External — defined in db/redis.py
+    addAIMessage(`**get_redis_client()** is defined in \`db/redis.py\` — returns a configured Redis connection from the connection pool. (External module, not loaded in this mock.)`);
+    return;
+  } else if (fnName === '_get_behavioral_signals' || fnName === '_normalize' || fnName === '_apply_decay') {
+    // Internal helpers defined in the same module but outside mock scope
+    addAIMessage(`**${fnName}()** is a private helper defined in \`${FILES[state.activeFile].path}\` (implementation not shown in this mock). It performs data transformation on the feature vector.`);
+    return;
   } else if (fnName === 'caller') {
-    // Step to caller
     stepOut(); return;
   } else {
-    targetFile = 'scoring.py'; targetLine = 11; targetFn = fnName;
+    // Unknown function — show message instead of navigating to wrong place
+    addAIMessage(`**${fnName}()** — definition not found in any loaded file. It may be defined in an external module or a dependency.`);
+    return;
   }
   
   state.trail.push({ file: targetFile, line: targetLine, fn: targetFn });
